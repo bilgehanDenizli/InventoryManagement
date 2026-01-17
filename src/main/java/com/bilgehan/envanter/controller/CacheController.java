@@ -24,5 +24,4 @@ public class CacheController {
     public void flushByName(@RequestBody CacheDeleteByNameRequest request){
         kafkaEvent.deleteCacheByName(request.getCacheName());
     }
-
 }
