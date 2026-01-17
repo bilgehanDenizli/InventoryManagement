@@ -6,6 +6,7 @@ import com.bilgehan.envanter.model.kafka.WarehouseCache;
 import com.bilgehan.envanter.service.InventoryHistoryService;
 import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.map.IMap;
+import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -50,21 +51,21 @@ public class KafkaConsumer {
     }
 
     @KafkaListener(topics = "inventory-history-log-batch", groupId = "group-1", containerFactory = "manualAckKafkaListenerContainerFactory")
+    @Transactional
     public void consumeInventoryHistoryLogBatch(List<ConsumerRecord<String, InventoryHistory>> records, Acknowledgment ack) {
         if (records.isEmpty()) return;
-
         try {
-            records.stream()
-                    .map(ConsumerRecord::value)
-                    .forEach(buffer::add);
-
-            boolean sizeReached = buffer.size() >= BATCH_SIZE;
             boolean timeReached = Duration.between(lastFlush, Instant.now()).toMillis() >= FLUSH_INTERVAL_MS;
-            if (sizeReached || timeReached) {
+            if (records.size() >= BATCH_SIZE || timeReached) {
+                records.stream()
+                        .map(ConsumerRecord::value)
+                        .forEach(buffer::add);
+
                 inventoryHistoryService.insertBatchInventoryHistory(new ArrayList<>(buffer));
                 ack.acknowledge();
                 buffer.clear();
                 lastFlush = Instant.now();
+
             }
         } catch (Exception e) {
             log.error("Failed to process batch", e);
